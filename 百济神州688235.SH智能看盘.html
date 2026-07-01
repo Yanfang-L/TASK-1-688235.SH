@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>688235.SH 百济神州股票分析仪表盘</title>
+  <style>
+    :root { --bg:#f4f7fb; --panel:#ffffff; --ink:#14213d; --muted:#64748b; --accent:#2563eb; --up:#16a34a; --down:#dc2626; --border:#e2e8f0; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family: "Microsoft YaHei", Arial, sans-serif; background:var(--bg); color:var(--ink); line-height:1.6; }
+    .wrap { max-width: 1400px; margin:0 auto; padding:24px; }
+    .hero, .panel { background:var(--panel); border:1px solid var(--border); border-radius:18px; box-shadow:0 12px 30px rgba(15,23,42,.06); }
+    .hero { padding:24px 28px; margin-bottom:16px; }
+    .hero h1 { margin:0 0 6px; font-size:26px; }
+    .hero p { margin:0; color:var(--muted); }
+    .toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    .btn-group { display:flex; gap:8px; }
+    .btn { padding:8px 12px; border:1px solid var(--border); border-radius:999px; background:#f8fafc; cursor:pointer; font-size:14px; }
+    .btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    select, input[type="date"] { padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+    .grid { display:grid; gap:16px; grid-template-columns:repeat(12,1fr); }
+    .panel { padding:18px 20px; }
+    .span-4 { grid-column:span 4; }
+    .span-8 { grid-column:span 8; }
+    .span-12 { grid-column:span 12; }
+    .summary-grid { display:grid; gap:12px; grid-template-columns:repeat(4,1fr); margin-top:12px; }
+    .stat-card { padding:12px; background:#f8fafc; border:1px solid var(--border); border-radius:12px; }
+    .stat-title { color:var(--muted); font-size:13px; }
+    .stat-value { font-size:18px; font-weight:700; margin-top:4px; }
+    .tag { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; background:#eff6ff; color:#1d4ed8; }
+    .muted { color:var(--muted); }
+    .ok { color:var(--up); }
+    .warn { color:var(--down); }
+    .table { width:100%; border-collapse:collapse; font-size:14px; }
+    .table th, .table td { border:1px solid var(--border); padding:8px 10px; text-align:left; }
+    .table td.numeric { font-variant-numeric: tabular-nums; }
+    .table th { background:#f8fafc; }
+    .news-list { list-style:none; padding:0; margin:0; display:grid; gap:12px; }
+    .news-filters { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 10px; }
+    .news-filter-btn { border:1px solid var(--border); background:#fff; color:var(--ink); padding:6px 10px; border-radius:999px; cursor:pointer; font-size:13px; }
+    .news-filter-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .news-meta { margin-bottom:10px; font-size:13px; }
+    .news-pagination { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .page-btn { border:1px solid var(--border); background:#fff; color:var(--ink); padding:6px 10px; border-radius:8px; cursor:pointer; font-size:13px; }
+    .page-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .news-item { padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fbfdff; }
+    .news-item a { color:var(--accent); text-decoration:none; }
+    .news-badge { display:inline-block; margin-bottom:6px; padding:3px 8px; border-radius:999px; background:#e0f2fe; color:#0369a1; font-size:12px; }
+    .data-badge { display:inline-block; margin-top:6px; padding:3px 8px; border-radius:999px; background:#fef3c7; color:#92400e; font-size:12px; }
+    .chart-wrap { width:100%; overflow:auto; position:relative; }
+    .chart-shell { display:grid; gap:8px; }
+    svg { width:100%; height:420px; cursor:crosshair; }
+    #volume-svg { height:180px; }
+    .chart-tooltip { position:absolute; display:none; z-index:20; pointer-events:none; background:rgba(15,23,42,.9); color:#fff; padding:8px 10px; border-radius:8px; font-size:12px; box-shadow:0 10px 24px rgba(15,23,42,.18); max-width:220px; }
+    .chart-footnote { margin-top:8px; font-size:13px; }
+    .legend { display:flex; gap:12px; color:var(--muted); font-size:13px; margin-top:8px; flex-wrap:wrap; }
+    .dot { width:10px; height:10px; display:inline-block; border-radius:50%; margin-right:6px; }
+    .panel h3 { margin-top:0; margin-bottom:8px; }
+    .professional-only { display:none; }
+    body.professional .professional-only { display:block; }
+    body.professional .regular-only { display:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <h1 id="page-title">688235.SH 百济神州股票分析仪表盘</h1>
+      <p id="hero-subtitle">基于公开行情、公司信息和财报摘要构建，支持常规版与专业金融看板切换。</p>
+      <div class="toolbar">
+        <div class="btn-group" role="group" aria-label="显示模式">
+          <button class="btn active" data-mode="regular">常规版</button>
+          <button class="btn" data-mode="professional">专业金融看板</button>
+        </div>
+        <label for="range-select">时间范围</label>
+        <select id="range-select">
+          <option value="30">近一个月</option>
+          <option value="90">近三个月</option>
+          <option value="180">近半年</option>
+          <option value="all" selected>全部（近一年）</option>
+        </select>
+        <label for="date-picker">选定日期</label>
+        <input id="date-picker" type="date" />
+        <span class="tag" id="selected-date-tag">已选择</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel span-8">
+        <h3>价格走势与K线</h3>
+        <div class="chart-wrap">
+          <div id="chart-tooltip" class="chart-tooltip"></div>
+          <div class="chart-shell">
+            <svg id="chart-svg" viewBox="0 0 900 420"></svg>
+            <svg id="volume-svg" viewBox="0 0 900 180"></svg>
+          </div>
+        </div>
+        <div class="chart-footnote muted">K线图与成交量均来自 AkShare 公开行情数据，悬停可查看该交易日的详细信息。</div>
+        <div class="legend">
+          <span><span class="dot" style="background:#16a34a"></span>上涨K线</span>
+          <span><span class="dot" style="background:#dc2626"></span>下跌K线</span>
+          <span><span class="dot" style="background:#2563eb"></span>5日均线</span>
+          <span><span class="dot" style="background:#f59e0b"></span>20日均线</span>
+        </div>
+      </section>
+
+      <section class="panel span-4">
+        <h3>公司概览</h3>
+        <div id="company-overview" class="muted"></div>
+        <h3 style="margin-top:16px;">技术面速览</h3>
+        <div class="summary-grid" id="tech-grid"></div>
+        <div class="professional-only" style="margin-top:12px;">
+          <h3>投资分析</h3>
+          <p id="analysis-box"></p>
+        </div>
+      </section>
+
+      <section class="panel span-12">
+        <h3>核心财务数据（近四期）</h3>
+        <table class="table">
+          <thead>
+            <tr><th>报告期</th><th>营业收入</th><th>净利润</th><th>每股收益</th><th>净资产收益率</th><th>负债合计</th></tr>
+          </thead>
+          <tbody id="financial-table-body"></tbody>
+        </table>
+      </section>
+
+      <section class="panel span-8">
+        <h3>近期有关公司的新闻（近半年）</h3>
+        <div id="news-filters" class="news-filters"></div>
+        <div id="news-meta" class="news-meta muted"></div>
+        <ul id="news-list" class="news-list"></ul>
+        <div id="news-pagination" class="news-pagination"></div>
+      </section>
+
+      <section class="panel span-4">
+        <h3>风险提示与操作策略</h3>
+        <p id="risk-summary"></p>
+        <p id="strategy-summary" class="muted"></p>
+        <div class="footer-note muted">数据来源：AkShare 公开行情与财务数据；页面会根据选定时间范围与最新日期动态刷新。</div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const state = { data: null, selectedDate: null, mode: 'regular', range: 'all', newsCategory: '全部', newsPage: 1 };
+
+    async function loadData() {
+      const res = await fetch('./output/dashboard_data.json');
+      const data = await res.json();
+      state.data = data;
+      state.selectedDate = data.latest_date;
+      bindControls();
+      render();
+    }
+
+    function bindControls() {
+      document.querySelectorAll('.btn').forEach(btn => {
+        btn.onclick = () => {
+          state.mode = btn.dataset.mode;
+          document.querySelectorAll('.btn').forEach(b => b.classList.toggle('active', b === btn));
+          document.body.classList.toggle('professional', state.mode === 'professional');
+          render();
+        };
+      });
+      document.getElementById('range-select').onchange = (e) => {
+        state.range = e.target.value;
+        render();
+      };
+      const picker = document.getElementById('date-picker');
+      picker.onchange = (e) => {
+        state.selectedDate = e.target.value;
+        render();
+      };
+      document.body.classList.toggle('professional', state.mode === 'professional');
+    }
+
+    function formatNumber(value, digits = 2) {
+      if (value === null || value === undefined || value === '') return '—';
+      if (typeof value === 'number') return value.toFixed(digits);
+      return value;
+    }
+
+    function formatFinancial(value, digits = 2, suffix = '') {
+      if (value === null || value === undefined || value === '') return '—';
+      const num = Number(value);
+      if (!Number.isFinite(num)) return value;
+      if (Math.abs(num) >= 100000000) return `${(num / 100000000).toFixed(digits)} 亿元${suffix}`;
+      if (Math.abs(num) >= 10000) return `${(num / 10000).toFixed(digits)} 万元${suffix}`;
+      return `${num.toLocaleString('zh-CN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}${suffix}`;
+    }
+
+    function getVisibleHistory() {
+      const all = state.data.history;
+      if (!all) return [];
+      if (state.range === 'all') return all;
+      const days = Number(state.range);
+      const latestDate = state.selectedDate || state.data.latest_date;
+      const endIndex = all.findIndex(item => item.date === latestDate);
+      const startIndex = Math.max(0, endIndex - days + 1);
+      return all.slice(startIndex, endIndex + 1);
+    }
+
+    function render() {
+      const data = state.data;
+      const hist = getVisibleHistory();
+      const latest = hist.find(item => item.date === state.selectedDate) || hist[hist.length - 1] || data.history[data.history.length - 1];
+      state.selectedDate = latest.date;
+      document.getElementById('date-picker').value = latest.date;
+      document.getElementById('selected-date-tag').textContent = `已选择 ${latest.date}`;
+      document.getElementById('page-title').textContent = `${data.symbol}.SH ${data.company.company_name || '百济神州'} ${state.mode === 'professional' ? '专业金融看板' : '常规版'}`;
+      document.getElementById('hero-subtitle').textContent = `截至 ${latest.date}，收盘价 ${formatNumber(latest.close)} 元，涨跌幅 ${formatNumber(latest.change_pct)}%，当前展示模式为${state.mode === 'professional' ? '专业金融看板' : '常规版'}。`;
+
+      const company = data.company;
+      document.getElementById('company-overview').innerHTML = `
+        <p><strong>公司名称：</strong>${company.company_name || '—'}</p>
+        <p><strong>行业：</strong>${company.industry || '—'}</p>
+        <p><strong>所属市场：</strong>${company.market || '—'}</p>
+        <p><strong>上市日期：</strong>${company.listed_date || '—'}</p>
+        <p><strong>法人代表：</strong>${company.legal_representative || '—'}</p>
+        <p><strong>主营业务：</strong>${company.main_business || '—'}</p>
+      `;
+
+      const techGrid = document.getElementById('tech-grid');
+      techGrid.innerHTML = `
+        <div class="stat-card"><div class="stat-title">收盘价</div><div class="stat-value">${formatNumber(latest.close)}</div></div>
+        <div class="stat-card"><div class="stat-title">5日均线</div><div class="stat-value">${formatNumber(latest.ma5)}</div></div>
+        <div class="stat-card"><div class="stat-title">20日均线</div><div class="stat-value">${formatNumber(latest.ma20)}</div></div>
+        <div class="stat-card"><div class="stat-title">RSI(14)</div><div class="stat-value">${formatNumber(latest.rsi14)}</div></div>
+      `;
+
+      document.getElementById('financial-table-body').innerHTML = (data.financials || []).map(item => `
+        <tr>
+          <td>${item.period || item.report_date || '—'}</td>
+          <td class="numeric">${formatFinancial(item.revenue, 2)}</td>
+          <td class="numeric">${formatFinancial(item.net_profit, 2)}</td>
+          <td class="numeric">${formatFinancial(item.eps, 2, '元/股')}</td>
+          <td class="numeric">${formatFinancial(item.roe, 2, '%')}</td>
+          <td class="numeric">${formatFinancial(item.liability, 2)}</td>
+        </tr>
+      `).join('');
+
+      renderNews(data);
+
+      document.getElementById('risk-summary').innerHTML = `<strong>当前风险评级：</strong><span class="${data.summary.risk_level.includes('高') ? 'warn' : 'ok'}">${data.summary.risk_level}</span><br><strong>技术面判断：</strong>${data.summary.posture}`;
+      document.getElementById('strategy-summary').textContent = `${data.summary.analysis}\n\n风险提示：${data.summary.risk_hint}\n操作策略：${data.summary.strategy}`;
+      document.getElementById('analysis-box').innerHTML = `
+        <strong>基本面与技术面结论：</strong>${data.summary.analysis}<br><br>
+        <strong>风险提示：</strong>${data.summary.risk_hint}<br><br>
+        <strong>操作策略：</strong>${data.summary.strategy}
+      `;
+
+      renderChart(hist, latest.date);
+    }
+
+    function renderNews(data) {
+      const items = (data.news || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const categories = [...new Set(items.map(item => item.category || '行业动态'))];
+      const currentCategory = categories.includes(state.newsCategory) ? state.newsCategory : (categories[0] || '行业动态');
+      state.newsCategory = currentCategory;
+      const filtered = items.filter(item => (item.category || '行业动态') === currentCategory);
+      const totalPages = Math.max(1, Math.ceil(filtered.length / 4));
+      state.newsPage = Math.min(state.newsPage, totalPages);
+      const start = (state.newsPage - 1) * 4;
+      const pageItems = filtered.slice(start, start + 4);
+
+      document.getElementById('news-filters').innerHTML = categories.map(cat => `
+        <button class="news-filter-btn ${cat === currentCategory ? 'active' : ''}" data-category="${cat}">${cat}</button>
+      `).join('');
+      document.querySelectorAll('.news-filter-btn').forEach(btn => {
+        btn.onclick = () => {
+          state.newsCategory = btn.dataset.category;
+          state.newsPage = 1;
+          renderNews(data);
+        };
+      });
+
+      document.getElementById('news-meta').textContent = `${currentCategory} · 共 ${filtered.length} 条 · 第 ${state.newsPage}/${totalPages} 页`;
+      document.getElementById('news-list').innerHTML = pageItems.map(item => `
+        <li class="news-item">
+          <div class="news-badge">${item.category || '行业动态'}</div>
+          <div><strong>${item.title || '—'}</strong></div>
+          <div class="muted">${item.date || '—'} · 来源：${item.source || '公开媒体'}</div>
+          <div class="muted">${item.content ? (item.content.length > 90 ? item.content.slice(0, 90) + '…' : item.content) : ''}</div>
+          ${item.has_data ? `<div class="data-badge">${item.data_note || '含数据信息'}</div>` : ''}
+          <div style="margin-top:6px;"><a href="${item.url || '#'}" target="_blank" rel="noopener">查看新闻</a></div>
+        </li>
+      `).join('');
+
+      document.getElementById('news-pagination').innerHTML = `
+        <button class="page-btn" data-page="prev">上一页</button>
+        ${Array.from({ length: totalPages }, (_, idx) => `
+          <button class="page-btn ${state.newsPage === idx + 1 ? 'active' : ''}" data-page="${idx + 1}">${idx + 1}</button>
+        `).join('')}
+        <button class="page-btn" data-page="next">下一页</button>
+      `;
+      document.querySelectorAll('#news-pagination .page-btn').forEach(btn => {
+        btn.onclick = () => {
+          const target = btn.dataset.page;
+          if (target === 'prev') state.newsPage = Math.max(1, state.newsPage - 1);
+          else if (target === 'next') state.newsPage = Math.min(totalPages, state.newsPage + 1);
+          else state.newsPage = Number(target);
+          renderNews(data);
+        };
+      });
+    }
+
+    function resetChartHighlight(svg, volumeSvg) {
+      svg.querySelectorAll('[data-point-index]').forEach(el => {
+        const color = Number(el.dataset.close) >= Number(el.dataset.open) ? '#16a34a' : '#dc2626';
+        if (el.tagName === 'rect') {
+          el.setAttribute('fill', color);
+          el.setAttribute('stroke', color);
+        } else if (el.tagName === 'line') {
+          el.setAttribute('stroke', color);
+        }
+      });
+      volumeSvg.querySelectorAll('[data-point-index]').forEach(el => {
+        const color = Number(el.dataset.close) >= Number(el.dataset.open) ? '#16a34a' : '#dc2626';
+        if (el.tagName === 'rect') {
+          el.setAttribute('fill', color);
+          el.setAttribute('stroke', color);
+        }
+      });
+    }
+
+    function showChartTooltip(event, item, svg, volumeSvg, index, visible) {
+      const tooltip = document.getElementById('chart-tooltip');
+      tooltip.innerHTML = `
+        <div><strong>${item.date}</strong></div>
+        <div>开盘：${item.open ?? '—'}</div>
+        <div>收盘：${item.close ?? '—'}</div>
+        <div>最高：${item.high ?? '—'}</div>
+        <div>最低：${item.low ?? '—'}</div>
+        <div>成交量：${item.volume ? item.volume.toLocaleString() : '—'}</div>
+        <div>涨跌幅：${item.change_pct ?? '—'}%</div>
+        <div class="muted" style="margin-top:4px;">数据来源：AkShare 公开行情</div>
+      `;
+      const rect = document.querySelector('.chart-wrap').getBoundingClientRect();
+      tooltip.style.display = 'block';
+      tooltip.style.left = `${Math.min(event.clientX - rect.left + 12, rect.width - 220)}px`;
+      tooltip.style.top = `${Math.max(event.clientY - rect.top - 24, 8)}px`;
+
+      if (svg && volumeSvg) {
+        resetChartHighlight(svg, volumeSvg);
+        const chartItems = svg.querySelectorAll(`[data-point-index="${index}"]`);
+        chartItems.forEach(el => {
+          if (el.tagName === 'rect') {
+            el.setAttribute('fill', state.mode === 'professional' ? '#f59e0b' : '#2563eb');
+            el.setAttribute('stroke', state.mode === 'professional' ? '#f59e0b' : '#2563eb');
+          } else if (el.tagName === 'line') {
+            el.setAttribute('stroke', state.mode === 'professional' ? '#f59e0b' : '#2563eb');
+          }
+        });
+        const volumeItems = volumeSvg.querySelectorAll(`[data-point-index="${index}"]`);
+        volumeItems.forEach(el => {
+          if (el.tagName === 'rect') {
+            el.setAttribute('fill', state.mode === 'professional' ? '#f59e0b' : '#2563eb');
+            el.setAttribute('stroke', state.mode === 'professional' ? '#f59e0b' : '#2563eb');
+          }
+        });
+
+        if (state.mode === 'professional') {
+          const crosshair = document.getElementById('kline-crosshair');
+          const volumeCrosshair = document.getElementById('volume-crosshair');
+          if (crosshair) {
+            const x = 48 + index * ((900 - 48 - 18) / Math.max(visible.length - 1, 1));
+            crosshair.setAttribute('x1', x);
+            crosshair.setAttribute('x2', x);
+            crosshair.setAttribute('y1', 24);
+            crosshair.setAttribute('y2', 420 - 32);
+            crosshair.style.display = 'block';
+          }
+          if (volumeCrosshair) {
+            const x = 48 + index * ((900 - 48 - 18) / Math.max(visible.length - 1, 1));
+            volumeCrosshair.setAttribute('x1', x);
+            volumeCrosshair.setAttribute('x2', x);
+            volumeCrosshair.setAttribute('y1', 20);
+            volumeCrosshair.setAttribute('y2', 180 - 8);
+            volumeCrosshair.style.display = 'block';
+          }
+        }
+      }
+    }
+
+    function hideChartTooltip(svg, volumeSvg) {
+      const tooltip = document.getElementById('chart-tooltip');
+      tooltip.style.display = 'none';
+      if (state.mode === 'professional') {
+        resetChartHighlight(svg, volumeSvg);
+        const crosshair = document.getElementById('kline-crosshair');
+        const volumeCrosshair = document.getElementById('volume-crosshair');
+        if (crosshair) crosshair.style.display = 'none';
+        if (volumeCrosshair) volumeCrosshair.style.display = 'none';
+      } else {
+        resetChartHighlight(svg, volumeSvg);
+      }
+    }
+
+    function renderChart(hist, selectedDate) {
+      const svg = document.getElementById('chart-svg');
+      const volumeSvg = document.getElementById('volume-svg');
+      const endIndex = hist.findIndex(item => item.date === selectedDate);
+      const visible = hist.slice(Math.max(0, endIndex - 119), endIndex + 1);
+      const width = 900;
+      const height = 420;
+      const volumeHeight = 180;
+      const padding = { top: 24, right: 18, bottom: 32, left: 48 };
+      const plotW = width - padding.left - padding.right;
+      const plotH = height - padding.top - padding.bottom;
+      const prices = visible.map(item => item.close).filter(v => v !== null && v !== undefined);
+      const minPrice = Math.min(...prices) * 0.96;
+      const maxPrice = Math.max(...prices) * 1.04;
+      const stepX = plotW / Math.max(visible.length - 1, 1);
+      const y = (price) => padding.top + ((maxPrice - price) / (maxPrice - minPrice || 1)) * plotH;
+      const lines = [];
+      lines.push(`<rect x="${padding.left}" y="${padding.top}" width="${plotW}" height="${plotH}" fill="#fbfdff" stroke="#e2e8f0" rx="8" />`);
+
+      for (let i = 0; i <= 4; i++) {
+        const yy = padding.top + (plotH / 4) * i;
+        const price = maxPrice - (maxPrice - minPrice) * (i / 4);
+        lines.push(`<line x1="${padding.left}" y1="${yy}" x2="${width - padding.right}" y2="${yy}" stroke="#eef2f7" stroke-dasharray="3 3" />`);
+        lines.push(`<text x="${padding.left - 8}" y="${yy + 4}" fill="#64748b" font-size="11" text-anchor="end">${price.toFixed(0)}</text>`);
+      }
+
+      const pricePath = visible.map((item, index) => `${index === 0 ? 'M' : 'L'} ${(padding.left + index * stepX).toFixed(2)} ${(y(item.close)).toFixed(2)}`).join(' ');
+      const ma5Path = visible.map((item, index) => `${index === 0 ? 'M' : 'L'} ${(padding.left + index * stepX).toFixed(2)} ${(y(item.ma5 || item.close)).toFixed(2)}`).join(' ');
+      const ma20Path = visible.map((item, index) => `${index === 0 ? 'M' : 'L'} ${(padding.left + index * stepX).toFixed(2)} ${(y(item.ma20 || item.close)).toFixed(2)}`).join(' ');
+      lines.push(`<path d="${pricePath}" fill="none" stroke="#2563eb" stroke-width="2" />`);
+      lines.push(`<path d="${ma5Path}" fill="none" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="5 3" />`);
+      lines.push(`<path d="${ma20Path}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 3" />`);
+
+      visible.forEach((item, index) => {
+        const x = padding.left + index * stepX;
+        const color = item.close >= item.open ? '#16a34a' : '#dc2626';
+        const yOpen = y(item.open);
+        const yClose = y(item.close);
+        const yHigh = y(item.high);
+        const yLow = y(item.low);
+        lines.push(`<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="1" data-point-index="${index}" data-date="${item.date}" data-open="${item.open}" data-close="${item.close}" data-high="${item.high}" data-low="${item.low}" data-volume="${item.volume ?? ''}" />`);
+        const rectHeight = Math.max(5, Math.abs(yOpen - yClose));
+        const rectY = Math.min(yOpen, yClose);
+        lines.push(`<rect x="${x - 6}" y="${rectY}" width="12" height="${rectHeight}" fill="${color}" rx="2" data-point-index="${index}" data-date="${item.date}" data-open="${item.open}" data-close="${item.close}" data-high="${item.high}" data-low="${item.low}" data-volume="${item.volume ?? ''}" />`);
+      });
+
+      if (state.mode === 'professional') {
+        lines.push(`<line id="kline-crosshair" x1="0" y1="${padding.top}" x2="0" y2="${height - padding.bottom}" stroke="#f59e0b" stroke-width="1" stroke-dasharray="3 3" style="display:none" />`);
+      }
+      lines.push(`<text x="${padding.left}" y="${height - 8}" fill="#64748b" font-size="11">${visible[0].date}</text>`);
+      lines.push(`<text x="${width - padding.right}" y="${height - 8}" fill="#64748b" font-size="11" text-anchor="end">${visible[visible.length - 1].date}</text>`);
+      svg.innerHTML = lines.join('');
+
+      const volumeBars = [];
+      const volumePlotW = width - padding.left - padding.right;
+      const volumePlotH = volumeHeight - 24;
+      const volumeMax = Math.max(...visible.map(item => item.volume || 0));
+      const volumeStepX = volumePlotW / Math.max(visible.length - 1, 1);
+      const volumeY = (value) => 24 + ((volumeMax - value) / (volumeMax || 1)) * volumePlotH;
+      volumeBars.push(`<rect x="${padding.left}" y="20" width="${volumePlotW}" height="${volumePlotH}" fill="#fbfdff" stroke="#e2e8f0" rx="8" />`);
+      visible.forEach((item, index) => {
+        const x = padding.left + index * volumeStepX;
+        const color = item.close >= item.open ? '#16a34a' : '#dc2626';
+        const barHeight = item.volume ? Math.max(3, ((item.volume / volumeMax) || 0) * volumePlotH) : 0;
+        const barY = volumeY(item.volume || 0);
+        volumeBars.push(`<rect x="${x - 6}" y="${barY}" width="12" height="${Math.max(2, barHeight)}" fill="${color}" rx="2" data-point-index="${index}" data-date="${item.date}" data-open="${item.open}" data-close="${item.close}" data-high="${item.high}" data-low="${item.low}" data-volume="${item.volume ?? ''}" />`);
+      });
+      if (state.mode === 'professional') {
+        volumeBars.push(`<line id="volume-crosshair" x1="0" y1="20" x2="0" y2="${volumeHeight - 8}" stroke="#f59e0b" stroke-width="1" stroke-dasharray="3 3" style="display:none" />`);
+      }
+      volumeBars.push(`<text x="${padding.left}" y="${volumeHeight - 8}" fill="#64748b" font-size="11">${visible[0].date}</text>`);
+      volumeBars.push(`<text x="${width - padding.right}" y="${volumeHeight - 8}" fill="#64748b" font-size="11" text-anchor="end">${visible[visible.length - 1].date}</text>`);
+      volumeSvg.innerHTML = volumeBars.join('');
+
+      const chartPoints = svg.querySelectorAll('[data-point-index]');
+      chartPoints.forEach(el => {
+        el.addEventListener('mousemove', (event) => {
+          const item = visible[Number(el.dataset.pointIndex)];
+          if (item) showChartTooltip(event, item, svg, volumeSvg, Number(el.dataset.pointIndex), visible);
+        });
+        el.addEventListener('mouseleave', () => hideChartTooltip(svg, volumeSvg));
+      });
+      const volumePoints = volumeSvg.querySelectorAll('[data-point-index]');
+      volumePoints.forEach(el => {
+        el.addEventListener('mousemove', (event) => {
+          const item = visible[Number(el.dataset.pointIndex)];
+          if (item) showChartTooltip(event, item, svg, volumeSvg, Number(el.dataset.pointIndex), visible);
+        });
+        el.addEventListener('mouseleave', () => hideChartTooltip(svg, volumeSvg));
+      });
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
