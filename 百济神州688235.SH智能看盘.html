@@ -59,13 +59,23 @@
     .professional-only { display:none; }
     body.professional .professional-only { display:block; }
     body.professional .regular-only { display:none; }
+    .loading-overlay { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(244,247,251,.85); z-index:100; display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--accent); }
+    .loading-overlay.hidden { display:none; }
+    .loading-spinner { display:inline-block; width:24px; height:24px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; margin-right:10px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .refresh-btn { padding:6px 14px; border:1px solid var(--border); border-radius:999px; background:#f8fafc; cursor:pointer; font-size:14px; display:inline-flex; align-items:center; gap:6px; }
+    .refresh-btn:hover { background:var(--accent); color:#fff; }
+    .update-badge { display:inline-block; padding:3px 8px; border-radius:999px; background:#dcfce7; color:#166534; font-size:12px; }
   </style>
 </head>
 <body>
+  <div id="loading-overlay" class="loading-overlay">
+    <span class="loading-spinner"></span>正在加载实时行情数据...
+  </div>
   <div class="wrap">
     <section class="hero">
       <h1 id="page-title">688235.SH 百济神州股票分析仪表盘</h1>
-      <p id="hero-subtitle">基于公开行情、公司信息和财报摘要构建，支持常规版与专业金融看板切换。</p>
+      <p id="hero-subtitle">基于东方财富公开行情API实时获取数据，支持常规版与专业金融看板切换。</p>
       <div class="toolbar">
         <div class="btn-group" role="group" aria-label="显示模式">
           <button class="btn active" data-mode="regular">常规版</button>
@@ -76,11 +86,13 @@
           <option value="30">近一个月</option>
           <option value="90">近三个月</option>
           <option value="180">近半年</option>
-          <option value="all" selected>全部（近一年）</option>
+          <option value="365" selected>全部（近一年）</option>
         </select>
         <label for="date-picker">选定日期</label>
         <input id="date-picker" type="date" />
         <span class="tag" id="selected-date-tag">已选择</span>
+        <button class="refresh-btn" id="refresh-btn" title="刷新数据">&#8635; 刷新</button>
+        <span class="update-badge" id="update-time-badge"></span>
       </div>
     </section>
 
@@ -94,7 +106,7 @@
             <svg id="volume-svg" viewBox="0 0 900 180"></svg>
           </div>
         </div>
-        <div class="chart-footnote muted">K线图与成交量均来自 AkShare 公开行情数据，悬停可查看该交易日的详细信息。</div>
+        <div class="chart-footnote muted">K线图与成交量数据来自东方财富公开行情API，悬停可查看该交易日的详细信息。</div>
         <div class="legend">
           <span><span class="dot" style="background:#16a34a"></span>上涨K线</span>
           <span><span class="dot" style="background:#dc2626"></span>下跌K线</span>
@@ -136,23 +148,252 @@
         <h3>风险提示与操作策略</h3>
         <p id="risk-summary"></p>
         <p id="strategy-summary" class="muted"></p>
-        <div class="footer-note muted">数据来源：AkShare 公开行情与财务数据；页面会根据选定时间范围与最新日期动态刷新。</div>
+        <div class="footer-note muted">数据来源：东方财富公开行情API实时获取；页面会根据选定时间范围与最新日期动态刷新。</div>
       </section>
     </div>
   </div>
 
   <script>
-    const state = { data: null, selectedDate: null, mode: 'regular', range: 'all', newsCategory: '全部', newsPage: 1 };
+    /* ===== 静态基础数据（公司信息、财报、新闻） ===== */
+    const STATIC_DATA = {
+      company: {
+        company_name: "百济神州有限公司",
+        english_name: "BeOne Medicines Ltd.",
+        industry: "医药制造业",
+        market: "上交所科创板",
+        established: "2010-10-28",
+        listed_date: "2021-12-15",
+        website: "www.beonemedicines.com",
+        legal_representative: "John V. Oyler",
+        main_business: "创新型药物的研究、开发、生产以及商业化。",
+        introduction: "2010年10月28日，开曼群岛公司注册处向公司签发《设立证书》(Certificate of Incorporation)，公司根据《开曼群岛公司法》在开曼群岛注册成立。"
+      },
+      financials: [
+        { period: "2026一季报", report_date: "2026一季报", eps: "1.11", roe: "5.05", net_profit: "1607782000", revenue: "10544044000", liability: "26037404000.0" },
+        { period: "2025年报", report_date: "2025年报", eps: "1.03", roe: "5.33", net_profit: "1460710000", revenue: "38224999000", liability: "26665973000.0" },
+        { period: "2025三季报", report_date: "2025三季报", eps: "0.81", roe: "4.26", net_profit: "1138596000", revenue: "27595233000", liability: "24740766000.0" },
+        { period: "2025中报", report_date: "2025中报", eps: "0.32", roe: "1.76", net_profit: "449784000", revenue: "17518269000", liability: "18016555000.0" }
+      ],
+      news: [
+        { title: "百济神州：百悦泽3期临床研究MANGROVE取得积极结果", date: "2026-06-30 21:53:00", url: "http://finance.eastmoney.com/a/202606303788661131.html", source: "证券时报网", content: "人民财讯6月30日电，百济神州6882356月30日公告，公司产品百悦泽®（泽布替尼胶囊）的3期临床研究MANGROVE取得积极结果。该研究旨在评估百悦泽®联合利妥昔单抗，对照苯达莫司汀联合利妥昔单抗（BR），用于套细胞淋巴瘤（MCL）成人初治患者一线治疗的效果。", category: "技术创新", has_data: true, data_note: "含数据信息 · 数据来源：证券时报网" },
+        { title: "百济神州：百悦泽联合利妥昔单抗一线治疗套细胞淋巴瘤3期临床达主要终点", date: "2026-06-30 21:42:09", url: "http://finance.eastmoney.com/a/202606303788656565.html", source: "财联社", content: "百济神州688235.SH)公告称，公司产品百悦泽(泽布替尼胶囊)的3期临床研究MANGROVE取得积极结果。该研究评估百悦泽联合利妥昔单抗对照苯达莫司汀联合利妥昔单抗(BR)用于套细胞淋巴瘤(MCL)成人初治患者一线治疗。", category: "技术创新", has_data: true, data_note: "含数据信息 · 数据来源：财联社" },
+        { title: "百济神州：子公司补缴税款及滞纳金约4.46亿元", date: "2026-06-26 18:03:02", url: "http://finance.eastmoney.com/a/202606263784881582.html", source: "科创板日报", content: "百济神州688235.SH)公告称，公司一家境内全资子公司近日收到当地主管税务部门通知，公司同意对先前提交的纳税申报表进行若干调整，并按要求补缴税款及滞纳金共计约4.46亿元。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：科创板日报" },
+        { title: "百济神州：全资子公司将补缴税款及滞纳金共计约4.46亿元", date: "2026-06-26 18:15:00", url: "http://finance.eastmoney.com/a/202606263784890818.html", source: "证券时报网", content: "人民财讯6月26日电，百济神州6882356月26日公告，公司的一家境内全资子公司于近日收到当地主管税务部门通知，公司同意对先前提交的纳税申报表进行若干调整。公司已就相关税务事项与主管税务部门完成确认，并将按要求及时补缴税款及滞纳金共计约4.46亿元。本次事项不涉及行政处罚。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：证券时报网" },
+        { title: "百济神州：子公司需补缴税款及滞纳金约4.46亿元", date: "2026-06-26 18:26:00", url: "http://finance.eastmoney.com/a/202606263784895487.html", source: "财中社", content: "6月26日，百济神州（688235/06160/BGNE）发布公告，公司的一家境内全资子公司近日收到当地主管税务部门通知，同意对先前提交的纳税申报表进行若干调整，需补缴税款及滞纳金共计约4.46亿元，本次事项不涉及行政处罚。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：财中社" },
+        { title: "百济神州将补缴税款和滞纳金4.46亿元", date: "2026-06-27 02:03:03", url: "http://finance.eastmoney.com/a/202606273785196197.html", source: "中国经营报", content: "6月26日，百济神州（688235.SH、06160.HK）披露，将补缴税款及滞纳金共计约4.46亿元。 百济神州公告称，一家境内全资子公司于近日收到当地主管税务部门通知，公司同意对先前提交的纳税申报表进行若干调整。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：中国经营报" },
+        { title: "44只科创板股融资余额增加超5000万元", date: "2026-07-01 08:38:00", url: "http://finance.eastmoney.com/a/202607013789085548.html", source: "证券时报网", content: "6233.68 5.63 -2.62 688120 华海清科 148469.69 6142.16 4.32 1.85 688652 京仪装备 47918.59 6135.68 14.68 2.12 688322 奥比中光 180277.99 5902.65 3.39 11.10 688235", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：证券时报网" },
+        { title: "补税4.46亿，10年耗资700亿亏损超80亿，百济神州\"微妙平衡术\"还能继续吗？", date: "2026-06-30 17:42:53", url: "http://finance.eastmoney.com/a/202606303788446285.html", source: "理财周刊-财事汇", content: "日前，百济神州（688235.SH）发布公告称，一家境内全资子公司于近日收到当地主管税务部门通知，被要求及时补缴税款及滞纳金共计约人民币4.46亿元。 这笔税款占其2025年净利润（14.61亿元）的30.53%，预计将直接\"吞噬\"2026年的部分利润。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：理财周刊-财事汇" },
+        { title: "百济神州被要求补缴4.46亿税款及滞纳金 公司称不涉及行政处罚", date: "2026-06-27 08:59:29", url: "http://finance.eastmoney.com/a/202606263784920379.html", source: "第一财经", content: "6月26日傍晚，百济神州（ONC.US、06160.HK、688235.SH）发布公告称，公司的一家境内全资子公司于近日收到当地主管税务部门通知，公司同意对先前提交的纳税申报表进行若干调整。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：第一财经" },
+        { title: "子公司将补税4.46亿元，百济神州回应：不影响经营 公司连亏8年后去年刚扭亏", date: "2026-06-26 19:34:47", url: "http://finance.eastmoney.com/a/202606263784952590.html", source: "深圳商报·读创", content: "百济神州（688235）6月26日晚间披露公告，公司子公司将补税超4亿元。 公告显示，百济神州有限公司（以下简称\"公司\")的一家境内全资子公司于近日收到当地主管税务部门通知，公司同意对先前提交的纳税申报表进行若干调整。", category: "公司内部", has_data: true, data_note: "含数据信息 · 数据来源：深圳商报·读创" }
+      ]
+    };
 
-    async function loadData() {
-      const res = await fetch('./output/dashboard_data.json');
-      const data = await res.json();
-      state.data = data;
-      state.selectedDate = data.latest_date;
-      bindControls();
-      render();
+    /* ===== 全局状态 ===== */
+    const state = { history: null, latestDate: null, selectedDate: null, mode: 'regular', range: '365', newsCategory: '全部', newsPage: 1, dataLoadedAt: null };
+
+    /* ===== 东方财富API：获取K线数据 ===== */
+    const EM_KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
+    const EM_KLINE_PROXY = 'https://api.allorigins.win/raw?url=';
+
+    function buildKlineUrl(begDate) {
+      const params = new URLSearchParams({
+        secid: '1.688235',
+        fields1: 'f1,f2,f3,f4,f5,f6',
+        fields2: 'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61',
+        klt: '101',
+        fqt: '1',
+        beg: begDate || '0',
+        end: '20500101'
+      });
+      return `${EM_KLINE_URL}?${params.toString()}`;
     }
 
+    /* 解析单条K线字符串：date,open,close,high,low,volume,amount,amplitude,change_pct,change_amount,turnover_rate */
+    function parseKline(str) {
+      const parts = str.split(',');
+      return {
+        date: parts[0],
+        open: parseFloat(parts[1]),
+        close: parseFloat(parts[2]),
+        high: parseFloat(parts[3]),
+        low: parseFloat(parts[4]),
+        volume: parseInt(parts[5]),
+        amount: parseFloat(parts[6]),
+        amplitude: parseFloat(parts[7]),
+        change_pct: parseFloat(parts[8]),
+        change_amount: parseFloat(parts[9]),
+        turnover_rate: parseFloat(parts[10]),
+        ma5: null,
+        ma20: null,
+        rsi14: null
+      };
+    }
+
+    /* 计算移动均线 */
+    function calcMA(history, period) {
+      for (let i = 0; i < history.length; i++) {
+        if (i < period - 1) {
+          history[i][`ma${period}`] = null;
+        } else {
+          let sum = 0;
+          for (let j = i - period + 1; j <= i; j++) {
+            sum += history[j].close;
+          }
+          history[i][`ma${period}`] = +(sum / period).toFixed(2);
+        }
+      }
+    }
+
+    /* 计算RSI(14) */
+    function calcRSI(history, period) {
+      for (let i = 0; i < history.length; i++) {
+        if (i < period) {
+          history[i].rsi14 = null;
+          continue;
+        }
+        let gains = 0, losses = 0;
+        for (let j = i - period + 1; j <= i; j++) {
+          const diff = history[j].close - history[j - 1].close;
+          if (diff > 0) gains += diff;
+          else losses += Math.abs(diff);
+        }
+        const avgGain = gains / period;
+        const avgLoss = losses / period;
+        if (avgLoss === 0) {
+          history[i].rsi14 = 100;
+        } else {
+          const rs = avgGain / avgLoss;
+          history[i].rsi14 = +(100 - 100 / (1 + rs)).toFixed(2);
+        }
+      }
+    }
+
+    /* 动态生成投资分析摘要 */
+    function generateSummary(history) {
+      if (!history || history.length < 20) return { risk_level: '—', posture: '—', analysis: '数据不足', risk_hint: '—', strategy: '—' };
+
+      const latest = history[history.length - 1];
+      const first = history[0];
+      const totalReturn = ((latest.close - first.close) / first.close * 100).toFixed(2);
+
+      // 计算最大回撤
+      let maxDrawdown = 0, peak = first.close;
+      for (const item of history) {
+        if (item.close > peak) peak = item.close;
+        const dd = ((peak - item.close) / peak * 100);
+        if (dd > maxDrawdown) maxDrawdown = dd;
+      }
+
+      // 判断趋势
+      const rsi = latest.rsi14 || 50;
+      const ma5 = latest.ma5 || latest.close;
+      const ma20 = latest.ma20 || latest.close;
+
+      let posture, riskLevel, analysis, riskHint, strategy;
+
+      if (rsi > 70) {
+        posture = '偏强势，但RSI偏高需警惕超买';
+        riskLevel = '中高风险';
+        analysis = `股价处于强势区间，RSI(${rsi})偏高，短期有超买风险，建议控制仓位。`;
+        riskHint = '若RSI持续高于70，需警惕短期回调风险；若价格回落至均线下方，应及时减仓。';
+        strategy = '短线可关注回调买点，若站稳均线系统则继续持有，但不宜追高。';
+      } else if (rsi > 50) {
+        posture = '偏强势，短期动能较好';
+        riskLevel = '中等风险';
+        analysis = `股价虽有反弹，但回撤较深(${maxDrawdown.toFixed(2)}%)，建议控制仓位，等待回踩确认。`;
+        riskHint = '若价格回落至均线下方，需警惕短期回调风险。';
+        strategy = '短线可关注回调买点，若站稳均线系统则继续持有。';
+      } else if (rsi > 30) {
+        posture = '偏弱势，短期动能不足';
+        riskLevel = '中等风险';
+        analysis = `股价处于弱势区间，RSI(${rsi})偏低，短期动能不足，建议观望。`;
+        riskHint = '若RSI持续低于30，可能出现超卖反弹，但需确认底部信号。';
+        strategy = '建议观望为主，等待底部确认信号后再考虑介入。';
+      } else {
+        posture = '弱势，超卖区间';
+        riskLevel = '高风险';
+        analysis = `股价严重超卖，RSI(${rsi})极低，可能存在反弹机会但风险较大。`;
+        riskHint = '超卖不代表立即反弹，需警惕进一步下跌风险。';
+        strategy = '不建议盲目抄底，等待技术面出现明确的反转信号后再考虑。';
+      }
+
+      return { risk_level: riskLevel, posture, analysis, risk_hint: riskHint, strategy };
+    }
+
+    /* ===== 数据加载 ===== */
+    async function fetchKlineData(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.rc !== 0 || !json.data || !json.data.klines) throw new Error('API返回异常');
+      return json.data;
+    }
+
+    async function loadData() {
+      const overlay = document.getElementById('loading-overlay');
+      overlay.classList.remove('hidden');
+
+      // 计算一年前的起始日期
+      const now = new Date();
+      const begDate = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+      const begStr = `${begDate.getFullYear()}${String(begDate.getMonth()+1).padStart(2,'0')}${String(begDate.getDate()).padStart(2,'0')}`;
+
+      let emData = null;
+      const directUrl = buildKlineUrl(begStr);
+
+      // 1) 直接请求东方财富API
+      try {
+        emData = await fetchKlineData(directUrl);
+      } catch (e1) {
+        console.warn('直接请求东方财富API失败，尝试CORS代理:', e1.message);
+        // 2) 通过CORS代理
+        try {
+          const proxyUrl = EM_KLINE_PROXY + encodeURIComponent(directUrl);
+          emData = await fetchKlineData(proxyUrl);
+        } catch (e2) {
+          console.warn('CORS代理也失败，尝试加载本地静态数据:', e2.message);
+          // 3) 回退到本地静态JSON
+          try {
+            const res = await fetch('./output/dashboard_data.json');
+            const data = await res.json();
+            state.history = data.history;
+            state.latestDate = data.latest_date;
+            state.dataLoadedAt = data.generated_at;
+            overlay.classList.add('hidden');
+            bindControls();
+            render();
+            document.getElementById('update-time-badge').textContent = `数据更新: ${data.generated_at} (静态回退)`;
+            return;
+          } catch (e3) {
+            overlay.classList.add('hidden');
+            document.getElementById('hero-subtitle').textContent = '⚠️ 数据加载失败，请检查网络连接后点击"刷新"按钮重试。';
+            return;
+          }
+        }
+      }
+
+      // 解析K线数据
+      const klines = emData.klines;
+      state.history = klines.map(parseKline);
+
+      // 计算技术指标
+      calcMA(state.history, 5);
+      calcMA(state.history, 20);
+      calcRSI(state.history, 14);
+
+      // 设置最新日期
+      state.latestDate = state.history[state.history.length - 1].date;
+      state.selectedDate = state.latestDate;
+      state.dataLoadedAt = new Date().toLocaleString('zh-CN');
+
+      overlay.classList.add('hidden');
+      bindControls();
+      render();
+
+      document.getElementById('update-time-badge').textContent = `实时更新: ${state.dataLoadedAt}`;
+    }
+
+    /* ===== 控件绑定 ===== */
     function bindControls() {
       document.querySelectorAll('.btn').forEach(btn => {
         btn.onclick = () => {
@@ -168,19 +409,48 @@
       };
       const picker = document.getElementById('date-picker');
       picker.onchange = (e) => {
-        state.selectedDate = e.target.value;
-        render();
+        if (!e.target.value) return;
+        // 验证日期是否在数据范围内
+        const found = state.history.find(item => item.date === e.target.value);
+        if (found) {
+          state.selectedDate = e.target.value;
+          render();
+        } else {
+          // 找最近的交易日
+          let closest = null;
+          for (const item of state.history) {
+            if (item.date <= e.target.value) closest = item;
+            else break;
+          }
+          if (closest) {
+            state.selectedDate = closest.date;
+            picker.value = closest.date;
+            render();
+          }
+        }
       };
+      // 设置日期选择器的范围
+      if (state.history && state.history.length > 0) {
+        picker.min = state.history[0].date;
+        picker.max = state.history[state.history.length - 1].date;
+        picker.value = state.selectedDate;
+      }
+      // 刷新按钮
+      document.getElementById('refresh-btn').onclick = () => loadData();
       document.body.classList.toggle('professional', state.mode === 'professional');
     }
 
-    function formatNumber(value, digits = 2) {
+    /* ===== 格式化工具 ===== */
+    function formatNumber(value, digits) {
+      digits = digits || 2;
       if (value === null || value === undefined || value === '') return '—';
       if (typeof value === 'number') return value.toFixed(digits);
       return value;
     }
 
-    function formatFinancial(value, digits = 2, suffix = '') {
+    function formatFinancial(value, digits, suffix) {
+      digits = digits || 2;
+      suffix = suffix || '';
       if (value === null || value === undefined || value === '') return '—';
       const num = Number(value);
       if (!Number.isFinite(num)) return value;
@@ -189,28 +459,37 @@
       return `${num.toLocaleString('zh-CN', { maximumFractionDigits: digits, minimumFractionDigits: digits })}${suffix}`;
     }
 
+    /* ===== 时间范围过滤 ===== */
     function getVisibleHistory() {
-      const all = state.data.history;
+      const all = state.history;
       if (!all) return [];
-      if (state.range === 'all') return all;
+      if (state.range === '365') return all;
       const days = Number(state.range);
-      const latestDate = state.selectedDate || state.data.latest_date;
+      const latestDate = state.selectedDate || state.latestDate;
       const endIndex = all.findIndex(item => item.date === latestDate);
+      if (endIndex < 0) return all;
       const startIndex = Math.max(0, endIndex - days + 1);
       return all.slice(startIndex, endIndex + 1);
     }
 
+    /* ===== 主渲染函数 ===== */
     function render() {
-      const data = state.data;
       const hist = getVisibleHistory();
-      const latest = hist.find(item => item.date === state.selectedDate) || hist[hist.length - 1] || data.history[data.history.length - 1];
+      if (!hist || hist.length === 0) return;
+
+      const latest = hist.find(item => item.date === state.selectedDate) || hist[hist.length - 1];
       state.selectedDate = latest.date;
-      document.getElementById('date-picker').value = latest.date;
+
+      const picker = document.getElementById('date-picker');
+      picker.value = latest.date;
       document.getElementById('selected-date-tag').textContent = `已选择 ${latest.date}`;
-      document.getElementById('page-title').textContent = `${data.symbol}.SH ${data.company.company_name || '百济神州'} ${state.mode === 'professional' ? '专业金融看板' : '常规版'}`;
+
+      const symbol = '688235';
+      const companyName = STATIC_DATA.company.company_name;
+      document.getElementById('page-title').textContent = `${symbol}.SH ${companyName} ${state.mode === 'professional' ? '专业金融看板' : '常规版'}`;
       document.getElementById('hero-subtitle').textContent = `截至 ${latest.date}，收盘价 ${formatNumber(latest.close)} 元，涨跌幅 ${formatNumber(latest.change_pct)}%，当前展示模式为${state.mode === 'professional' ? '专业金融看板' : '常规版'}。`;
 
-      const company = data.company;
+      const company = STATIC_DATA.company;
       document.getElementById('company-overview').innerHTML = `
         <p><strong>公司名称：</strong>${company.company_name || '—'}</p>
         <p><strong>行业：</strong>${company.industry || '—'}</p>
@@ -228,7 +507,7 @@
         <div class="stat-card"><div class="stat-title">RSI(14)</div><div class="stat-value">${formatNumber(latest.rsi14)}</div></div>
       `;
 
-      document.getElementById('financial-table-body').innerHTML = (data.financials || []).map(item => `
+      document.getElementById('financial-table-body').innerHTML = (STATIC_DATA.financials || []).map(item => `
         <tr>
           <td>${item.period || item.report_date || '—'}</td>
           <td class="numeric">${formatFinancial(item.revenue, 2)}</td>
@@ -239,19 +518,21 @@
         </tr>
       `).join('');
 
-      renderNews(data);
+      renderNews(STATIC_DATA);
 
-      document.getElementById('risk-summary').innerHTML = `<strong>当前风险评级：</strong><span class="${data.summary.risk_level.includes('高') ? 'warn' : 'ok'}">${data.summary.risk_level}</span><br><strong>技术面判断：</strong>${data.summary.posture}`;
-      document.getElementById('strategy-summary').textContent = `${data.summary.analysis}\n\n风险提示：${data.summary.risk_hint}\n操作策略：${data.summary.strategy}`;
+      const summary = generateSummary(hist);
+      document.getElementById('risk-summary').innerHTML = `<strong>当前风险评级：</strong><span class="${summary.risk_level.includes('高') ? 'warn' : 'ok'}">${summary.risk_level}</span><br><strong>技术面判断：</strong>${summary.posture}`;
+      document.getElementById('strategy-summary').textContent = `${summary.analysis}\n\n风险提示：${summary.risk_hint}\n操作策略：${summary.strategy}`;
       document.getElementById('analysis-box').innerHTML = `
-        <strong>基本面与技术面结论：</strong>${data.summary.analysis}<br><br>
-        <strong>风险提示：</strong>${data.summary.risk_hint}<br><br>
-        <strong>操作策略：</strong>${data.summary.strategy}
+        <strong>基本面与技术面结论：</strong>${summary.analysis}<br><br>
+        <strong>风险提示：</strong>${summary.risk_hint}<br><br>
+        <strong>操作策略：</strong>${summary.strategy}
       `;
 
       renderChart(hist, latest.date);
     }
 
+    /* ===== 新闻渲染 ===== */
     function renderNews(data) {
       const items = (data.news || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const categories = [...new Set(items.map(item => item.category || '行业动态'))];
@@ -304,6 +585,7 @@
       });
     }
 
+    /* ===== K线图渲染 ===== */
     function resetChartHighlight(svg, volumeSvg) {
       svg.querySelectorAll('[data-point-index]').forEach(el => {
         const color = Number(el.dataset.close) >= Number(el.dataset.open) ? '#16a34a' : '#dc2626';
@@ -331,9 +613,10 @@
         <div>收盘：${item.close ?? '—'}</div>
         <div>最高：${item.high ?? '—'}</div>
         <div>最低：${item.low ?? '—'}</div>
-        <div>成交量：${item.volume ? item.volume.toLocaleString() : '—'}</div>
+        <div>成交量：${item.volume ? item.volume.toLocaleString() : '—'}手</div>
         <div>涨跌幅：${item.change_pct ?? '—'}%</div>
-        <div class="muted" style="margin-top:4px;">数据来源：AkShare 公开行情</div>
+        <div>换手率：${item.turnover_rate ?? '—'}%</div>
+        <div class="muted" style="margin-top:4px;">数据来源：东方财富实时行情</div>
       `;
       const rect = document.querySelector('.chart-wrap').getBoundingClientRect();
       tooltip.style.display = 'block';
@@ -488,6 +771,7 @@
       });
     }
 
+    /* ===== 启动 ===== */
     loadData();
   </script>
 </body>
